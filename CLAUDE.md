@@ -25,6 +25,9 @@
 - `web.Dockerfile`: flutter git 태그(3.47.9)를 clone 해 Docker 안에서 `flutter build web --release`. 서버 모드가 기본이라 플래그 없음.
 - `be.Dockerfile`: temurin 17, `application-secret.sample.yml` 을 secret 파일로 복사, `bootJar -x test`.
 - `scripts/seed-test-staff.sql`: 근무표 테스트 직원 8명(kakao_id `test-staff-*`). `SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci` 필수.
+- `scripts/seed-shop.sql`: 매장 코드를 받아 영업시간·파트 + 매니저 1명·알바 12명(`shop-staff-*`, 이름은 `이름(파트)` 형식). 다시 실행하면 이름을 덮어쓴다.
+- `scripts/seed-annes.sql`: 앤티앤스(기본 코드 `GXM4-RKNQ`). 직원 파트 4개(오픈 평일·주말 오픈·미들·마감) + 알바 파트 4개, 직원 5명·알바 3명(`annes-*`). 직원 파트 컬럼이 있는 BE 가 뜬 뒤 실행.
+- `docs/qa/2026-11-17/`: 전체 flow QA 기록(발견 170건, 보고서 25개).
 
 ## 지금까지 한 일 (2026-11 기준)
 
@@ -38,6 +41,13 @@
 8. **근무표 개편 (autoSchedule_FE 이식)**: 매장 설정(영업시간·사업장 규모·파트 CRUD), 직원 고정 파트·요일별 근무시간, 월 근무표(작성 중/확정·출처), 편집기 초안 모드(되돌리기·저장), 이름 있는 주간 템플릿, AI 근무표 생성(Ollama `ai.ruraeru.xyz` qwen, 백그라운드 job, 알바는 고정 파트·직원만 AI). 레퍼런스: github.com/ruraeru/autoSchedule_FE.
 9. **실시간 반영**: `GET /api/v1/me/changes?since=` 롱 폴링(매장 쓰기 요청·가입 신청·AI 생성 완료가 신호), 60초 주기 확인, 탭 화면 당겨서 새로고침, 앱 버전이 다르면 업데이트 안내.
 10. **대시보드 근무표**: 오늘 타임라인(TodayStrip) · 월 통계 · 직원 주간 근무 현황.
+11. **QA 수정 (2026-11-17 QA, 170건)**: 기본 격리 READ_COMMITTED + 매장 행 먼저 잠금, 상태 전환 행 잠금, 롱 폴링이 DB 연결을 잡지 않게(`DB_POOL_SIZE` 기본 20), 오류 응답 `{code,message,details}` 통일(무결성·잠금 실패 409 `CONFLICT`), 작성 중인 달 근무 노출 규칙 통일. 남긴 것: 재직 인원이 바뀌면 지난 달 가산수당이 소급됨(월별 규모 이력 필요), 같은 이름 템플릿 허용.
+12. **프로필·매장 정보**: 본인 프로필 수정(이름·연락처·사진, `PATCH /me/profile`, `/me/photo`, `GET /people/{id}/photo`). 이름을 바꾸면 `name`·`fullName` 둘 다 바뀐다. 연락처는 본인과 그 매장 사장님만 본다. 모바일 매장 정보 수정(이름·주소·영업시간), 모바일 뒤로가기 누르는 영역 48×58.
+13. **직원 근무 파트**: 파트에 `flex`(직원 파트)·`days`(매일/평일/주말·공휴일). 자동 생성은 직원 파트를 먼저 고정 근무 없는 직원으로만 채우고(그 달 그 파트를 덜 맡은 사람 → 주 근로시간), 파트 이름으로 저장하며 영업시간으로 자르지 않는다. 알바 파트 빈칸은 그 뒤에 남는 직원이 "직원" 근무로 메운다. 직원 고정 근무는 요일마다 직원 파트 하나 또는 시간(`fixedParts`·`workHours`), 하루라도 고정이 있으면 순환에서 빠진다. PC 매장 설정에 "직원 근무 파트" 표, 직원 상세에 "고정 근무" 체크.
+14. **알바생 휴무·대타**: 근무표 탭 "휴무 · 대타" 버튼은 현황("내 요청")을 먼저 열고 그 아래 버튼으로 신청. 홈에 내 요청 카드(상태·지원자).
+15. **근무표 긴 이름**: 이름을 한 줄 말줄임 대신 줄바꿈(인원별·한 달·파트별·일간, 생성 미리보기). 대시보드 오늘 타임라인 막대만 말줄임 + 툴팁.
+16. **아이콘·이름**: Android·iOS·웹 아이콘을 `assets/images/app_icon.svg` 로 교체(생성기 `test/app_icons_test.dart`, `GEN_ICONS=1`). 런처·웹 이름 `돈벌래`. Android adaptive icon 은 없다.
+17. **AI 노무 도우미 개편**: Anthropic 을 걷어내고 근무표와 같은 Ollama 서버(`LLM_*`, `LlmClient`). 사장님 질문에는 직원별 유형·시급·공제·근무시간·계약서·보건증을 맥락으로 넘긴다(이름은 `직원1` 별칭으로 보내고 답에서 되돌림). 알바생도 쓸 수 있고 본인 데이터만 넘어간다. 답변에 근거 조항 칩. 매장 노무 점검(`POST …/ai/labor-audit`): 규칙 15개로 찾고 LLM 은 요약·조치만 쓰며, LLM 이 죽어도 규칙 결과는 나온다. 진입: PC 사이드바, 사장님 앱 홈·서류 탭, 알바생 MY.
 
 ## 겪은 문제와 교훈
 
@@ -52,6 +62,13 @@
 - 매장 코드는 8자 `XXXX-XXXX`(앱 입력칸 8칸).
 - mysql 클라이언트 기본 latin1 → 한글 깨짐. `--default-character-set=utf8mb4` + `COLLATE utf8mb4_unicode_ci`.
 - 웹 http 클라이언트는 스트리밍을 버퍼링해서 SSE 대신 롱 폴링을 쓴다.
+- 새 컬럼은 `ddl-auto=update` 가 만든다(nullable 만). 최근 추가: `users.photo_url`, `store_part.flex`, `store_part.days`. 시드 SQL 이 새 컬럼을 쓰면 그 BE 가 한 번 뜬 뒤에 실행한다.
+- 자동 생성은 알바 파트를 영업시간으로 자르고, 겹치는 알바 파트 부족을 합쳐 10시간 이하면 한 근무로 묶는다. 직원이 영업 전후에 일하거나 미들·마감처럼 겹치는 근무는 직원 파트로 만든다.
+- 직원 파트 순환의 파트별 횟수 차이는 보통 1, 달에 따라 2 까지 벌어진다(날짜순으로 채우는 방식). 직원 고정 근무는 주 40시간·주 6일 한도를 검사하지 않고, 고정 파트는 파트의 적용 요일을 보지 않는다.
+- LLM 서버(`ai.ruraeru.xyz`)는 `LLM_API_KEY` 없이는 401. 키가 비면 노무 도우미 질문은 502 `AI_FAILED`, 점검은 규칙 결과만 나온다. 노무 질문의 읽기 제한은 180초.
+- 웹 아이콘을 바꿔도 브라우저가 파비콘을 따로 저장해 예전 것이 남는다(사파리는 `~/Library/Safari/Favicon Cache`). 서버 확인은 `curl -s localhost:3004/favicon.png | wc -c`.
+- 포인터를 머지 전 기능 브랜치 커밋에 걸어 두면 그 브랜치를 지우는 순간 서버가 받지 못한다. FE·BE `develop` 머지 뒤에 올린다.
+- 로컬 검증 도구는 `.qa-wt/`(untracked): `harness/bin/stack up --fresh <jar>`(MySQL 컨테이너 + BE), `verify/*.sh`(QA 재현 37개, `50-profile.sh`, `60-ai-labor.sh` + `bin/fake-llm.py`, `QA_LLM_URL`), `bin/gw`·`bin/fl`(gradle·flutter 래퍼). 이 개발 머신에서는 docker 가 된다.
 
 ## 아직 안 된 것
 
@@ -60,4 +77,7 @@
 - QR 은 60초 안 재사용 가능, 위치 확인 없음.
 - 출근 기록 있는 근무 삭제 시도는 웹 근무 창에서 안내 없이 무시된다.
 - 공휴일은 2026~2027년만.
-- FE `donBug_FE/CLAUDE.md` 는 아직 "프로토타입·백엔드 없음" 시절 설명이 남아 있다.
+- 실제 LLM(qwen) 으로 노무 도우미 답변 품질·JSON 형식·응답 시간을 확인한 적이 없다(로컬은 가짜 LLM 으로만 검증).
+- AI 노무 도우미는 대화 이어가기·기록 저장이 없다(질문마다 단발).
+- 모바일에는 파트 편집이 없고, 모바일 근무 추가 화면은 직원·알바 파트를 구분하지 않는다.
+- 최근 화면 변경은 테스트와 스크린샷으로만 확인했다. 실제 기기·브라우저(Android·iOS 빌드 포함)에서 본 적이 없다.
