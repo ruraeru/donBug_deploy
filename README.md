@@ -37,6 +37,7 @@
 | `DEV_LOGIN_ENABLED` | | 운영은 `false`(기본). `true` 면 누구나 `test_token` 으로 로그인되니 켜지 말 것 |
 | `SWAGGER_ENABLED` | | 기본 꺼짐. `true` 면 BE 의 Swagger UI·`/v3/api-docs` 가 열린다 (Caddy 는 `/api/*` 만 넘기므로 외부에서는 어차피 안 보임) |
 | `TEST_LOGIN_TOKEN` | | 16자 이상 비밀값. 로그인 화면 로고를 길게 눌러 이 값을 넣으면 "테스트알바" 계정. 비우면 꺼짐. `openssl rand -hex 24` |
+| `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM` | | 이메일 가입 인증 코드·비밀번호 재설정 메일을 보내는 SMTP(STARTTLS, 기본 포트 587). 예: Gmail `smtp.gmail.com` + 앱 비밀번호. `MAIL_HOST` 를 비우면 인증 메일 요청이 503 이라 이메일 가입·재설정이 안 된다. `MAIL_FROM` 을 비우면 `MAIL_USERNAME` 으로 보낸다 |
 | `LLM_BASE_URL`, `LLM_MODEL`, `LLM_API_KEY` | | AI 근무표 생성·AI 노무 도우미(Ollama 호환). 기본 `https://ai.ruraeru.xyz`, `qwen3.5:9b` |
 
 ## 업데이트 (새 버전 배포)
