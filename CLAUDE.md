@@ -49,6 +49,9 @@
 16. **아이콘·이름**: Android·iOS·웹 아이콘을 `assets/images/app_icon.svg` 로 교체(생성기 `test/app_icons_test.dart`, `GEN_ICONS=1`). 런처·웹 이름 `돈벌래`. Android adaptive icon 은 없다.
 17. **AI 노무 도우미 개편**: Anthropic 을 걷어내고 근무표와 같은 Ollama 서버(`LLM_*`, `LlmClient`). 사장님 질문에는 직원별 유형·시급·공제·근무시간·계약서·보건증을 맥락으로 넘긴다(이름은 `직원1` 별칭으로 보내고 답에서 되돌림). 알바생도 쓸 수 있고 본인 데이터만 넘어간다. 답변에 근거 조항 칩. 매장 노무 점검(`POST …/ai/labor-audit`): 규칙 15개로 찾고 LLM 은 요약·조치만 쓰며, LLM 이 죽어도 규칙 결과는 나온다. 진입: PC 사이드바, 사장님 앱 홈·서류 탭, 알바생 MY.
 18. **이메일 가입·로그인**: 카카오와 별도 계정. `POST /api/auth/email/{code,signup,login,password}`(`EmailAuthService`). 가입·비밀번호 재설정은 메일로 받은 6자리 코드(10분, 5번 틀리면 폐기, 60초 재발송 간격·시간당 5회)를 확인한다. 로그인 실패 10회면 그 이메일은 15분 잠금. 재설정하면 모든 기기 로그아웃. 이메일 가입자는 `users.kakao_id = "email:<소문자 이메일>"`, 비밀번호는 `users.password_hash`(bcrypt). FE 는 `EmailAuthScreen`(앱·웹 공용), 로그인 화면 "이메일로 시작하기 / 이메일로 로그인".
+19. **회원가입 비밀번호 확인칸, 사장님 앱 출근 QR**: 사장님 앱 홈 "출근 QR" 줄이 웹 POS 와 같은 QR 화면을 연다(폰 폭에 맞춰 줄임).
+20. **QR 토큰 한 번만 쓰기**: 토큰은 출근 한 번에만 쓰이고(다시 쓰면 409 `QR_USED`), 유효 시간은 자기 30초 + 5초. 쓰이면 서버가 다음 토큰을 주고 POS 는 상태 변경 신호(롱 폴링·10초 reload)마다 QR 을 다시 받는다.
+21. **인건비 PDF 내보내기·정산 확정**: 웹 인건비 화면에서 그 달 직원별 급여를 PDF 로 저장(`pdf` 패키지, PDF 전용 폰트 `NotoSansKR-Regular.ttf` 6.2MB). 정산 확정은 끝난 달만, 서버 계산 값을 `payroll` 행으로 고정하고 `payroll_settlement`(매장·월 유니크)에 확정 시각. `POST`·`DELETE /stores/{id}/payroll-settlements/{yyyy-MM}`. `/me/state` 매장에 선택 키 `settlements`(`v` 는 4 그대로).
 
 ## 겪은 문제와 교훈
 
@@ -68,16 +71,18 @@
 - 직원 파트 순환의 파트별 횟수 차이는 보통 1, 달에 따라 2 까지 벌어진다(날짜순으로 채우는 방식). 직원 고정 근무는 주 40시간·주 6일 한도를 검사하지 않고, 고정 파트는 파트의 적용 요일을 보지 않는다.
 - LLM 서버(`ai.ruraeru.xyz`)는 `LLM_API_KEY` 없이는 401. 키가 비면 노무 도우미 질문은 502 `AI_FAILED`, 점검은 규칙 결과만 나온다. 노무 질문의 읽기 제한은 180초.
 - 이메일 인증 코드와 로그인 실패 횟수는 BE 메모리에 있다. BE 를 재시작하면 발급된 코드가 사라지고, BE 를 여러 개 띄우면 맞지 않는다. `MAIL_HOST` 가 비면 코드 요청은 503 `MAIL_NOT_CONFIGURED`(`DEV_LOGIN_ENABLED=true` 면 코드를 BE 로그에 `[DEV MAIL]` 로 찍는다, 로컬 검증용).
+- QR 사용 기록은 BE 메모리에 있다. 재시작 직전에 쓴 토큰은 남은 수명(최대 35초) 동안 한 번 더 통한다. 예전 POS 화면(앱 빌드)은 쓰인 QR 을 바로 바꾸지 않아 다음 직원이 최대 30초 동안 `QR_USED` 를 받는다.
+- `pdf` 패키지는 TrueType(glyf) 폰트만 넣을 수 있다. 번들된 Noto Sans KR OTF(CFF)는 글자가 안 나와 TTF 를 따로 넣었다.
+- 정산 확정은 화면이 먼저 바뀌고 서버에 보낸다. 서버가 거절하면 오류 토스트 뒤 원래대로 돌아간다. 확정한 달도 직원 이름·유형과 상세 창의 근무 기록 목록은 지금 데이터다.
 - 웹 아이콘을 바꿔도 브라우저가 파비콘을 따로 저장해 예전 것이 남는다(사파리는 `~/Library/Safari/Favicon Cache`). 서버 확인은 `curl -s localhost:3004/favicon.png | wc -c`.
 - 포인터를 머지 전 기능 브랜치 커밋에 걸어 두면 그 브랜치를 지우는 순간 서버가 받지 못한다. FE·BE `develop` 머지 뒤에 올린다.
-- 로컬 검증 도구는 `.qa-wt/`(untracked): `harness/bin/stack up --fresh <jar>`(MySQL 컨테이너 + BE), `verify/*.sh`(QA 재현 37개, `50-profile.sh`, `60-ai-labor.sh` + `bin/fake-llm.py`, `QA_LLM_URL`, `70-email-auth.sh`), `bin/gw`·`bin/fl`(gradle·flutter 래퍼). 이 개발 머신에서는 docker 가 된다.
+- 로컬 검증 도구는 `.qa-wt/`(untracked): `harness/bin/stack up --fresh <jar>`(MySQL 컨테이너 + BE), `verify/*.sh`(QA 재현 37개, `50-profile.sh`, `60-ai-labor.sh` + `bin/fake-llm.py`, `QA_LLM_URL`, `70-email-auth.sh`, `71-qr-single-use.sh`, `72-payroll-settle.sh`), `bin/gw`·`bin/fl`(gradle·flutter 래퍼). 이 개발 머신에서는 docker 가 된다.
 
 ## 아직 안 된 것
 
 - 휴대폰 푸시 알림(FCM/APNs) 없음.
 - 이메일 계정: 실제 SMTP 로 메일을 보내 본 적이 없다(로컬은 로그로 확인). 카카오 계정과 연결, 로그인한 상태의 비밀번호 변경, 이메일 변경, 회원 탈퇴는 없다.
-- 웹 인건비 "PDF 내보내기"·"정산 확정"은 "추후 개발 예정".
-- QR 은 60초 안 재사용 가능, 위치 확인 없음.
+- QR 출근에 위치 확인 없음.
 - 출근 기록 있는 근무 삭제 시도는 웹 근무 창에서 안내 없이 무시된다.
 - 공휴일은 2026~2027년만.
 - 실제 LLM(qwen) 으로 노무 도우미 답변 품질·JSON 형식·응답 시간을 확인한 적이 없다(로컬은 가짜 LLM 으로만 검증).
